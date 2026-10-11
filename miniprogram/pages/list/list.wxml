@@ -1,4 +1,5 @@
 <scroll-view class="page">
+    <navigator url="/pages/sign/sign" style="padding:24rpx;color:#087d78;">供用水签约</navigator>
     <view wx:for="{{Arr}}" wx:key="index" class="itemView" data-deviceid="{{item.deviceId}}" bindtap="ackNew" data-index="{{index}}">
         <view style="color: red;" wx:if="{{item.new}}">新</view>
         <view class="logTime">

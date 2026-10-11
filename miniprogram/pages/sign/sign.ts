@@ -1,11 +1,20 @@
 // @ts-nocheck
 import dayjs from "dayjs";
+import { endpoint } from "../../utils/config";
 import Toast, {
     ToastOptionsType,
     hideToast,
 } from "tdesign-miniprogram/toast/index";
 const width = wx.getSystemInfoSync().windowWidth;
+const draftKey = "contract-draft-v1";
+const emptyIdentity = {
+    mc: "", cbh: "", lxdh: "", dz: "", infoId: "", status: 0,
+    searchOk: false, queriedJfh: "", ysrBase64: null, ysrSrc: null,
+    ysrHasDraw: false, ysrDrawOk: false, ysrDrawShow: false,
+};
 Page({
+    queryVersion: 0,
+    pendingLog: null,
     data: {
         activeValues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         width,
@@ -25,7 +34,12 @@ Page({
         // sfzh: "",
         dz: "",
         infoId: "",
-        searchOk: false
+        searchOk: false,
+        queriedJfh: "",
+        searching: false,
+        submitting: false,
+        saveState: "",
+        receipt: ""
     },
     handleChange(e: { detail: { value: number[] } }) {
         this.setData({
@@ -33,6 +47,7 @@ Page({
         });
     },
     openDialog() {
+        if (!this.data.searchOk || this.data.queriedJfh !== this.data.jfh || this.data.submitting) return;
         this.setData({
             showConfirm: true
         })
@@ -43,6 +58,8 @@ Page({
         })
     },
     reSearch() {
+        if (this.data.submitting || this.pendingLog) return;
+        this.queryVersion += 1;
         this.setData({
             ysrHasDraw: false,
             ysrDrawOk: false,
@@ -57,12 +74,55 @@ Page({
             dz: "",
             searchOk: false,
             infoId: "",
-            status: 0
+            status: 0,
+            queriedJfh: "",
+            searching: false,
+            receipt: ""
         })
     },
     setInputData(e: unknown) {
+        if (this.data.submitting || this.pendingLog) return;
+        const field = e.target.dataset.inputfield;
+        if (!["jfh", "lxdh"].includes(field)) return;
+        if (field === "jfh") {
+            this.queryVersion += 1;
+            this.setData({ ...emptyIdentity, searching: false });
+        }
         this.setData({
-            [e.target.dataset.inputfield]: e.detail.value,
+            [field]: String(e.detail.value).trim(),
+        });
+        this.saveDraft();
+    },
+    saveDraft() {
+        const { jfh, infoId, lxdh, ysrBase64 } = this.data;
+        try {
+            wx.setStorageSync(draftKey, { jfh, infoId, lxdh, ysrBase64, pendingLog: this.pendingLog, savedAt: Date.now() });
+            this.setData({ saveState: this.pendingLog ? "资料已保存，签约记录待补存" : "草稿已保存" });
+            return true;
+        } catch {
+            this.setData({ saveState: "草稿保存失败" });
+            this.handleToast({ message: "本机存储空间不足，请勿关闭页面", theme: "fail" });
+            return false;
+        }
+    },
+    retryLog() {
+        const pending = this.pendingLog;
+        if (!pending || this.data.submitting) return;
+        this.setData({ submitting: true });
+        wx.request({
+            method: "POST", url: endpoint("contracts", "/SignLog/insertSignLog"), data: pending,
+            success: res => {
+                if (res.statusCode >= 200 && res.statusCode < 300 && (res.data === 1 || res.data === "1")) {
+                    this.pendingLog = null;
+                    wx.removeStorageSync(draftKey);
+                    this.setData({ status: 1, receipt: pending.logTime, saveState: "签约记录已保存", showConfirm: false });
+                    this.handleToast({ message: "签约完成", theme: "success" });
+                } else {
+                    this.setData({ saveState: "资料已保存，签约记录待补存" });
+                }
+            },
+            fail: () => this.setData({ saveState: "资料已保存，签约记录待补存" }),
+            complete: () => this.setData({ submitting: false })
         });
     },
     hide() {
@@ -72,8 +132,10 @@ Page({
         });
     },
     submitJob() {
+        if (this.data.submitting) return;
+        if (this.pendingLog) { this.retryLog(); return; }
         const that = this
-        if (!this.data.searchOk) {
+        if (!this.data.searchOk || !this.data.infoId || this.data.queriedJfh !== this.data.jfh || this.data.status == 1) {
             this.handleToast({
                 message: "提交错误",
                 theme: "fail",
@@ -108,56 +170,30 @@ Page({
             });
             return;
         }
+        if (!this.saveDraft()) return;
+        const snapshot = { ...this.data };
+        this.setData({ submitting: true });
         wx.request({
             method: "POST",
-            url: "http://localhost:8094/Info/updateInfo",
+            url: endpoint("contracts", "/Info/updateInfo"),
             data: {
-                infoId: that.data.infoId,
-                lxdh: that.data.lxdh,
-                // sfzh: that.data.sfzh,
-                sfzh: 123,
-                ysrBase64: that.data.ysrBase64,
+                infoId: snapshot.infoId,
+                lxdh: snapshot.lxdh,
+                ysrBase64: snapshot.ysrBase64,
                 status: 1
             },
             success(res) {
-                if (res.data == 1) {
-                    that.handleToast({
-                        message: "合同签订成功",
-                        theme: "success",
-                    });
-                    wx.request({
-                        method: "POST",
-                        url: "http://localhost:8094/SignLog/insertSignLog",
-                        data: {
-                            logTime: dayjs(`${new Date()}`).format('YYYY-MM-DD HH:mm:ss'),
-                            logJfh: that.data.jfh,
-                            logCbh: that.data.cbh,
-                            // logSfzh: that.data.sfzh,
-                            logSfzh: 1324
-                        }
-                    })
-                    that.setData({
-                        activeValues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                        ysrSignContext: undefined as unknown as WechatMiniprogram.CanvasContext,
-                        ysrSignCanvas: undefined as unknown as WechatMiniprogram.Canvas,
-                        ysrHasDraw: false,
-                        ysrDrawOk: false,
-                        ysrDrawShow: false,
-                        ysrSrc: null,
-                        ysrBase64: null,
-
-                        jfh: "",
-                        mc: "",
-                        cbh: "",
-                        lxdh: "",
-                        // sfzh: "",
-                        dz: "",
-                        infoId: "",
-                        searchOk: false
-                    })
-                    that.closeDialog()
+                if (res.statusCode >= 200 && res.statusCode < 300 && (res.data === 1 || res.data === "1")) {
+                    that.pendingLog = {
+                        logTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+                        logJfh: snapshot.jfh, logCbh: snapshot.cbh,
+                    };
+                    that.setData({ submitting: false, saveState: "资料已保存，签约记录待补存" });
+                    that.saveDraft();
+                    that.retryLog();
                 }
                 else {
+                    that.setData({ submitting: false });
                     that.handleToast({
                         message: "合同签订失败",
                         theme: "fail",
@@ -165,6 +201,7 @@ Page({
                 }
             },
             fail(e) {
+                that.setData({ submitting: false });
                 that.handleToast({
                     message: "合同签订失败",
                     theme: "fail",
@@ -173,6 +210,7 @@ Page({
         })
     },
     searchInfo() {
+        if (this.data.submitting || this.pendingLog) return;
         if (!this.data.jfh) {
             this.toast({
                 message: "请输入缴费号后查询",
@@ -182,15 +220,19 @@ Page({
             return;
         }
         const that = this;
+        const jfh = this.data.jfh.trim();
+        const version = ++this.queryVersion;
+        this.setData({ ...emptyIdentity, jfh, searching: true, receipt: "" });
         wx.request({
-            url: "http://localhost:8094/Info/selectInfoByJfh",
+            url: endpoint("contracts", "/Info/selectInfoByJfh"),
             method: "GET",
             data: {
-                jfh: this.data.jfh,
+                jfh,
             },
             success(res) {
-                console.log(res);
-                if (!res.data || res.data == "") {
+                if (version !== that.queryVersion || that.data.jfh !== jfh) return;
+                that.setData({ searching: false });
+                if (res.statusCode !== 200 || !res.data || !res.data.infoId || (res.data.jfh && String(res.data.jfh) !== jfh)) {
                     that.toast({
                         message: "未查询到信息",
                         theme: "fail",
@@ -208,6 +250,11 @@ Page({
                         ysrBase64: res.data.ysrBase64,
                         searchOk: true
                     });
+                    that.setData({ queriedJfh: jfh });
+                    const draft = wx.getStorageSync(draftKey);
+                    if (res.data.status != 1 && draft && draft.jfh === jfh && draft.infoId === res.data.infoId && Date.now() - draft.savedAt < 86400000) {
+                        that.setData({ lxdh: draft.lxdh, ysrBase64: draft.ysrBase64, ysrDrawOk: !!draft.ysrBase64 });
+                    }
                     if (res.data.status == 1) {
                         that.setData({
                             ysrHasDraw: true,
@@ -219,6 +266,8 @@ Page({
                 }
             },
             fail(e) {
+                if (version !== that.queryVersion) return;
+                that.setData({ ...emptyIdentity, searching: false });
                 that.toast({
                     message: "未查询到信息",
                     theme: "fail",
@@ -248,6 +297,7 @@ Page({
         });
     },
     openSign(e: { target: { dataset: { name: string } } }) {
+        if (!this.data.searchOk || this.data.submitting || this.pendingLog || this.data.status == 1) return;
         const name = e.target.dataset.name;
         if (!this.data[`${name}SignContext`]) {
             const query = wx.createSelectorQuery();
@@ -359,6 +409,7 @@ Page({
                         [`${name}DrawOk`]: true,
                         [`${name}DrawShow`]: false,
                     });
+                    this.saveDraft();
                     let canvasContext = this.data[`${name}SignContext`];
                     canvasContext.clearRect(0, 0, this.data.width, 250);
                 },
@@ -373,9 +424,14 @@ Page({
      * 生命周期函数--监听页面加载
      */
     onLoad() {
-        this.getTabBar().setData({
-            selected: 0,
-        });
+        const draft = wx.getStorageSync(draftKey);
+        if (draft && typeof draft.jfh === "string") {
+            this.setData({ jfh: draft.jfh });
+            if (draft.pendingLog) {
+                this.pendingLog = draft.pendingLog;
+                this.setData({ saveState: "资料已保存，签约记录待补存" });
+            }
+        }
     },
 
     /**

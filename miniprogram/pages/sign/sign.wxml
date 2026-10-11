@@ -7,13 +7,16 @@
     </view>
 </t-notice-bar> -->
 <scroll-view class="page">
+    <view class="page-heading"><text class="eyebrow">太原供水 · 客户服务</text><view class="page-title">供用水签约</view><view class="save-state">{{saveState}}</view></view>
+    <navigator url="/pages/list/list" open-type="switchTab" class="device-link">漏水检测设备</navigator>
+    <t-button wx:if="{{saveState === '资料已保存，签约记录待补存'}}" loading="{{submitting}}" disabled="{{submitting}}" bindtap="retryLog" block theme="primary">补存签约记录</t-button>
     <t-cell title="供水人" hover note="太原供水集团有限公司" />
     <t-cell title="联系电话" hover note="0351-3094444" />
-    <t-input disabled="{{searchOk}}" align="right" size="small" value="{{jfh}}" data-inputfield="jfh" label="slot" onchange="setInputData" placeholder="请输入缴费号">
+    <t-input disabled="{{searchOk || submitting}}" align="right" size="small" value="{{jfh}}" data-inputfield="jfh" label="slot" onchange="setInputData" placeholder="请输入缴费号">
         <text slot="label">缴费号<text style="color: #e34d59"> *</text></text>
     </t-input>
     <view style="margin-top:6rpx;margin-bottom:20rpx;">
-        <t-button wx:if="{{!searchOk}}" style="width: 80%;" bindtap="searchInfo" theme="primary" block content="查询"></t-button>
+        <t-button wx:if="{{!searchOk}}" loading="{{searching}}" disabled="{{searching || submitting}}" bindtap="searchInfo" theme="primary" block content="查询客户"></t-button>
         <t-button wx:else style="width: 80%;" bindtap="reSearch" theme="primary" block content="重新查询"></t-button>
     </view>
     <t-cell title="用水人" hover note="{{mc}}" />
@@ -194,6 +197,7 @@
             </view>
         </t-collapse-panel>
     </t-collapse>
+    <view wx:if="{{receipt}}" class="receipt">签约时间 {{receipt}}</view>
     <view class="title">
         供水人签章
     </view>
@@ -235,10 +239,10 @@
     </view>
     <view wx:if="{{!status}}" style="margin-top:20rpx">
         <!-- <t-button>暂存</t-button> -->
-        <t-button block theme="primary" bindtap="openDialog">提交</t-button>
+        <t-button block theme="primary" disabled="{{!searchOk || !ysrDrawOk || submitting}}" loading="{{submitting}}" bindtap="openDialog">确认签约</t-button>
 
     </view>
 </scroll-view>
 
 <t-toast id="t-toast" />
-<t-dialog visible="{{showConfirm}}" title="确认提交" content="请确保输入内容正确" confirm-btn="提交" cancel-btn="取消" bind:confirm="submitJob" bind:cancel="closeDialog" />
+<t-dialog visible="{{showConfirm}}" title="确认签约" content="{{mc + ' · ' + jfh + '\n' + dz}}" confirm-btn="提交" cancel-btn="返回核对" bind:confirm="submitJob" bind:cancel="closeDialog" />

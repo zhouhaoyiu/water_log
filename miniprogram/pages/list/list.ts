@@ -1,5 +1,6 @@
-// pages/list/list.ts
+import { endpoint, services } from "../../utils/config";
 Page({
+    socketTask: null as WechatMiniprogram.SocketTask | null,
     /**
      * 页面的初始数据
      */
@@ -16,12 +17,13 @@ Page({
         });
         // 建立websocket连接
         const socketTask = wx.connectSocket({
-            url: "ws://localhost:7002",
+            url: services.socket,
             success: function (_res) { },
             fail: (res) => {
                 console.log(res, 123);
             },
         });
+        this.socketTask = socketTask;
         socketTask.onMessage((res) => {
             // let addData = JSON.parse(res.data as string)
             // addData.new = true
@@ -32,20 +34,16 @@ Page({
             // });
 
             // TODO
-            let addData = JSON.parse(res.data as string) as DeviceInfo;
-            console.log(addData.deviceId);
-            let deviceIndex = 0;
-            this.data.Arr.forEach((item, index) => {
-                if (item.deviceId === addData.deviceId) {
-                    deviceIndex = index;
-                }
-            });
+            let addData: DeviceInfo;
+            try { addData = JSON.parse(res.data as string) as DeviceInfo; } catch { return; }
+            const deviceIndex = this.data.Arr.findIndex(item => item.deviceId === addData?.deviceId);
+            if (deviceIndex < 0) return;
             this.setData({
                 [`Arr[${deviceIndex}].new`]: true,
             });
         });
         wx.request({
-            url: "http://localhost:7001/get_all_device",
+            url: endpoint("devices", "/get_all_device"),
             method: "GET",
             success: (_res: { data: DeviceInfo[] }) => {
                 console.log(_res);
@@ -58,7 +56,7 @@ Page({
 
     ackNew(item: MiniEvent<Record<string, never>, { deviceid: string; index: number }>) {
         wx.navigateTo({
-            url: `/pages/details/details?deviceid=${item.currentTarget.dataset.deviceid}`,
+            url: `/pages/details/details?deviceid=${encodeURIComponent(item.currentTarget.dataset.deviceid)}`,
         });
         this.setData({
             [`Arr[${item.currentTarget.dataset.index}].new`]: false,
@@ -83,7 +81,7 @@ Page({
     /**
      * 生命周期函数--监听页面卸载
      */
-    onUnload() { },
+    onUnload() { this.socketTask?.close({}); },
 
     /**
      * 页面相关事件处理函数--监听用户下拉动作

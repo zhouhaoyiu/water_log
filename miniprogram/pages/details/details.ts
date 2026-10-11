@@ -1,4 +1,4 @@
-// pages/details/details.ts
+import { endpoint } from "../../utils/config";
 Page({
     /**
      * 页面的初始数据
@@ -22,9 +22,9 @@ Page({
         });
         wx.request({
             url:
-                "http://localhost:7001/get_water_log_by_deviceid" +
+                endpoint("devices", "/get_water_log_by_deviceid") +
                 "?deviceid=" +
-                this.data.deviceid,
+                encodeURIComponent(this.data.deviceid),
             method: "GET",
             success: (_res: { data: WaterLogEntry[] }) => {
                 console.log(_res);
@@ -35,9 +35,9 @@ Page({
         });
         wx.request({
             url:
-                "http://localhost:7001/get_device_info_by_deviceid" +
+                endpoint("devices", "/get_device_info_by_deviceid") +
                 "?deviceid=" +
-                this.data.deviceid,
+                encodeURIComponent(this.data.deviceid),
             method: "GET",
             success: (_res: { data: DeviceInfo[] }) => {
                 if (!_res.data[0]) return;
@@ -54,9 +54,9 @@ Page({
         console.log(e.currentTarget.dataset);
         const logid = e.currentTarget.dataset.logid
         wx.request({
-            url: "http://localhost:7001/ack_water_log" +
+            url: endpoint("devices", "/ack_water_log") +
                 "?logId=" +
-                logid,
+                encodeURIComponent(logid),
             success: _res => {
                 console.log(_res);
                 if (_res.data === "success") {

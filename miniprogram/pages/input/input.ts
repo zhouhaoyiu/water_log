@@ -1,4 +1,5 @@
 import Toast from "tdesign-miniprogram/toast";
+import { endpoint } from "../../utils/config";
 
 // pages/input/input.ts
 Page({
@@ -28,7 +29,7 @@ Page({
             selected: 1,
         });
         wx.request({
-            url: "http://localhost:7001/get_all_group",
+            url: endpoint("devices", "/get_all_group"),
             method: "GET",
             success: (_res: { data: DeviceGroup[] }) => {
                 console.log(_res);
@@ -51,9 +52,10 @@ Page({
     checkDevice() {
         if (!this.data.deviceId) {
             this.handleToast("请输入设备ID", "fail")
+            return;
         }
         wx.request({
-            url: "http://localhost:7001/check_device",
+            url: endpoint("devices", "/check_device"),
             method: "GET",
             data: {
                 deviceId: this.data.deviceId,
@@ -111,6 +113,10 @@ Page({
     },
 
     addDevice() {
+        if (!this.data.deviceValid || !this.data.deviceId || !this.data.deviceName || !this.data.deviceLocation || !this.data.deviceGroupId) {
+            this.handleToast("请核对设备并填写完整资料", "fail");
+            return;
+        }
         const sendData = {
             deviceId: this.data.deviceId,
             deviceName: this.data.deviceName,
@@ -120,7 +126,7 @@ Page({
         console.log(123);
 
         wx.request({
-            url: "http://localhost:7001/create_device",
+            url: endpoint("devices", "/create_device"),
             method: "POST",
             data: sendData,
             success: (_res) => {
